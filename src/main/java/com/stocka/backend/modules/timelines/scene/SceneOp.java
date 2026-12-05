@@ -28,13 +28,14 @@ import com.stocka.backend.modules.common.schema.Param;
         @JsonSubTypes.Type(value = SceneOp.UpdateClip.class, name = "update_clip"),
         @JsonSubTypes.Type(value = SceneOp.MoveClip.class, name = "move_clip"),
         @JsonSubTypes.Type(value = SceneOp.RemoveClip.class, name = "remove_clip"),
+        @JsonSubTypes.Type(value = SceneOp.ShiftClips.class, name = "shift_clips"),
         @JsonSubTypes.Type(value = SceneOp.SetBoard.class, name = "set_board"),
         @JsonSubTypes.Type(value = SceneOp.SetStripOrder.class, name = "set_strip_order"),
         @JsonSubTypes.Type(value = SceneOp.SetSchedule.class, name = "set_schedule")
 })
 public sealed interface SceneOp permits SceneOp.AddLayer, SceneOp.AddItem, SceneOp.UpdateItem, SceneOp.SetItemPorts,
         SceneOp.RemoveItem, SceneOp.AddTrack, SceneOp.RenameTrack, SceneOp.SetTrackPort, SceneOp.RemoveTrack, SceneOp.AddClip,
-        SceneOp.UpdateClip, SceneOp.MoveClip, SceneOp.RemoveClip, SceneOp.SetBoard,
+        SceneOp.UpdateClip, SceneOp.MoveClip, SceneOp.RemoveClip, SceneOp.ShiftClips, SceneOp.SetBoard,
         SceneOp.SetStripOrder, SceneOp.SetSchedule {
 
     /** Adds a layer on top. */
@@ -146,6 +147,22 @@ public sealed interface SceneOp permits SceneOp.AddLayer, SceneOp.AddItem, Scene
 
     /** Removes a clip. */
     record RemoveClip(@Param(value = "Clip id", required = true) String clipId) implements SceneOp {
+    }
+
+    /**
+     * Adds time in the middle of the show, or removes it: every clip starting at or after a point moves
+     * by the same amount, so one action can get longer without moving one by one all that come after.
+     */
+    record ShiftClips(
+            @Param(value = "Point in ms: the clips starting at or after it move; the ones that started before stay, even "
+                    + "when they are still running there", required = true) Long fromMs,
+            @Param(value = "Amount in ms. Positive adds that much time at fromMs. Negative removes the stretch right before "
+                    + "fromMs (to remove [a, b) send fromMs = b and deltaMs = a - b); it is refused when a clip that stays starts "
+                    + "inside that stretch or a clip would land on top of one of its own track. To make a clip longer and push "
+                    + "what follows: update_clip with the new durationMs, then shift_clips with fromMs = the clip's old end",
+                    required = true) Long deltaMs,
+            @Param("Track ids to limit it to; omitted = every track, which keeps the whole show in sync") List<String> trackIds)
+            implements SceneOp {
     }
 
     /** Sets the board size. */

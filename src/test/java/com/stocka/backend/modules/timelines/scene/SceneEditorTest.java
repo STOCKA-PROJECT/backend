@@ -3,6 +3,7 @@ package com.stocka.backend.modules.timelines.scene;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -366,6 +367,243 @@ class SceneEditorTest {
         }
     }
 
+
+    @Nested
+    @DisplayName("shift_clips: adding and removing time in the middle of the show")
+    class ShiftClips {
+
+        /** Lights on track-1 (clip-1 0–2000, clip-2 4000–6000, clip-3 8000–9000); on track-2 a long clip-4 1000–7000 and clip-5 9000–9500. */
+        @BeforeEach
+        void scene() {
+            apply(new SceneOp.AddItem(2, null, null, null, null, null, null, null, List.of("Fondo1"), null),
+                    new SceneOp.AddTrack("item-1", "B", null),
+                    clip("track-1", 0, 2000), clip("track-1", 4000, 2000), clip("track-1", 8000, 1000),
+                    clip("track-2", 1000, 6000), clip("track-2", 9000, 500));
+        }
+
+        private static SceneOp.AddClip clip(String trackId, long startMs, long durationMs) {
+            return new SceneOp.AddClip(null, trackId, null, "clear", startMs, null, null, durationMs, null, null);
+        }
+
+        private Map<String, Long> starts() {
+            Map<String, Long> out = new LinkedHashMap<>();
+            doc.clips().forEach(c -> out.put(c.id(), c.startMs()));
+            return out;
+        }
+
+        private String detailOf(SceneOp... ops) {
+            return failure(ops).getParams().get("detail").toString();
+        }
+
+        @Nested
+        @DisplayName("adding time")
+        class Adding {
+
+            @Test
+            @DisplayName("moves every clip starting at or after the point, in every track")
+            void movesEveryTrack() {
+                apply(new SceneOp.ShiftClips(4000L, 1500L, null));
+                assertThat(starts()).containsExactly(Map.entry("clip-1", 0L), Map.entry("clip-2", 5500L),
+                        Map.entry("clip-3", 9500L), Map.entry("clip-4", 1000L), Map.entry("clip-5", 10_500L));
+            }
+
+            @Test
+            @DisplayName("keeps length, track, action, parameters and label of the clips it moves")
+            void keepsTheRest() {
+                apply(new SceneOp.AddClip(null, "track-1", null, "animate", 12_000L, null, null, 700L, Map.of("color", "[1,2,3]"), "Fosa"));
+                apply(new SceneOp.ShiftClips(10_000L, 250L, null));
+                Clip moved = doc.clips().get(5);
+                assertThat(moved.startMs()).isEqualTo(12_250);
+                assertThat(moved.durationMs()).isEqualTo(700);
+                assertThat(moved.trackId()).isEqualTo("track-1");
+                assertThat(moved.pieceTypeActionId()).isEqualTo(500);
+                assertThat(moved.paramValues()).containsEntry("color", "[1,2,3]");
+                assertThat(moved.label()).isEqualTo("Fosa");
+            }
+
+            @Test
+            @DisplayName("a clip starting exactly at the point moves; one ending exactly there stays and is not reported")
+            void boundaries() {
+                Change change = apply(new SceneOp.ShiftClips(8000L, 1000L, List.of("track-1")));
+                assertThat(starts()).containsEntry("clip-2", 4000L).containsEntry("clip-3", 9000L);
+                assertThat(change.log()).singleElement().asString().doesNotContain("still run");
+                Change atEnd = apply(new SceneOp.ShiftClips(2000L, 100L, List.of("track-1")));
+                assertThat(starts()).containsEntry("clip-1", 0L).containsEntry("clip-2", 4100L);
+                assertThat(atEnd.log()).singleElement().asString().doesNotContain("still run");
+            }
+
+            @Test
+            @DisplayName("the log counts the clips moved and names the ones that stay across the point")
+            void logNamesCrossingClips() {
+                Change change = apply(new SceneOp.ShiftClips(4000L, 1500L, null));
+                assertThat(change.log()).singleElement().asString()
+                        .contains("3 clip(s) starting at or after 4000ms moved by +1500ms")
+                        .contains("[clip-4]").contains("did not move");
+                assertThat(change.createdIds()).isEmpty();
+            }
+
+            @Test
+            @DisplayName("trackIds limits it to those tracks, and clips of other tracks are not reported")
+            void limitedToTracks() {
+                Change change = apply(new SceneOp.ShiftClips(4000L, 1500L, List.of("track-1")));
+                assertThat(starts()).containsExactly(Map.entry("clip-1", 0L), Map.entry("clip-2", 5500L),
+                        Map.entry("clip-3", 9500L), Map.entry("clip-4", 1000L), Map.entry("clip-5", 9000L));
+                assertThat(change.log()).singleElement().asString().contains("2 clip(s)").doesNotContain("clip-4");
+            }
+
+            @Test
+            @DisplayName("an empty trackIds or a point after the last clip moves nothing")
+            void nothingToMove() {
+                Map<String, Long> before = starts();
+                Change none = apply(new SceneOp.ShiftClips(0L, 1000L, List.of()));
+                assertThat(starts()).isEqualTo(before);
+                assertThat(none.log()).singleElement().asString().startsWith("0 clip(s)");
+                Change late = apply(new SceneOp.ShiftClips(20_000L, 1000L, null));
+                assertThat(starts()).isEqualTo(before);
+                assertThat(late.log()).singleElement().asString().startsWith("0 clip(s)").doesNotContain("still run");
+            }
+
+            @Test
+            @DisplayName("the show gets longer with it")
+            void durationFollows() {
+                assertThat(doc.durationMs()).isEqualTo(9500);
+                apply(new SceneOp.ShiftClips(0L, 3000L, null));
+                assertThat(doc.durationMs()).isEqualTo(12_500);
+            }
+
+            @Test
+            @DisplayName("making a clip longer and pushing what follows goes in one batch")
+            void rippleInOneBatch() {
+                apply(new SceneOp.UpdateClip("clip-2", null, 3500L, null, null, null),
+                        new SceneOp.ShiftClips(6000L, 1500L, null));
+                assertThat(doc.clips().get(1).endMs()).isEqualTo(7500);
+                assertThat(starts()).containsEntry("clip-2", 4000L).containsEntry("clip-3", 9500L)
+                        .containsEntry("clip-4", 1000L).containsEntry("clip-5", 10_500L);
+            }
+        }
+
+        @Nested
+        @DisplayName("removing time")
+        class Removing {
+
+            @Test
+            @DisplayName("pulls back what starts at or after the point when the stretch is free")
+            void pullsBack() {
+                Change change = apply(new SceneOp.ShiftClips(4000L, -2000L, List.of("track-1")));
+                assertThat(starts()).containsEntry("clip-1", 0L).containsEntry("clip-2", 2000L).containsEntry("clip-3", 6000L);
+                assertThat(change.log()).singleElement().asString().contains("moved by -2000ms");
+            }
+
+            @Test
+            @DisplayName("a clip may land right at the end of the previous one of its track, not inside it")
+            void overlapRefused() {
+                SceneOpException e = failure(new SceneOp.ShiftClips(4000L, -2001L, List.of("track-1")));
+                assertThat(e.getParams()).containsEntry("op", "shift_clips").containsEntry("index", 0)
+                        .containsEntry("candidates", List.of("clip-1"));
+                assertThat(e.getParams().get("detail").toString()).contains("land on top of 1 clip(s)");
+            }
+
+            @Test
+            @DisplayName("refuses to go before the start of the show, and allows exactly reaching it")
+            void beforeStart() {
+                apply(new SceneOp.RemoveClip("clip-1"), new SceneOp.RemoveClip("clip-4"));
+                assertThat(detailOf(new SceneOp.ShiftClips(3000L, -3001L, null))).contains("only 3000ms before that point");
+                apply(new SceneOp.ShiftClips(4000L, -4000L, null));
+                assertThat(starts()).containsEntry("clip-2", 0L).containsEntry("clip-3", 4000L).containsEntry("clip-5", 5000L);
+            }
+
+            @Test
+            @DisplayName("refuses when a clip that stays starts inside the removed stretch, in any track")
+            void gapOccupied() {
+                SceneOpException e = failure(new SceneOp.ShiftClips(8000L, -4500L, null));
+                assertThat(e.getParams()).containsEntry("candidates", List.of("clip-2"));
+                assertThat(e.getParams().get("detail").toString()).contains("start inside the stretch being removed (3500–8000ms)");
+            }
+
+            @Test
+            @DisplayName("a clip starting right where the removed stretch begins is not in the way")
+            void gapStartIsFree() {
+                apply(new SceneOp.RemoveClip("clip-1"));
+                // Removes [1000, 4000): clip-4 starts at 1000 on the other track and stays.
+                apply(new SceneOp.ShiftClips(4000L, -3000L, List.of("track-1")));
+                assertThat(starts()).containsEntry("clip-2", 1000L).containsEntry("clip-4", 1000L);
+            }
+
+            @Test
+            @DisplayName("clips that already overlapped before are not a reason to refuse")
+            void alreadyOverlapping() {
+                apply(clip("track-1", 3000, 4000)); // clip-6 already runs under clip-2
+                apply(new SceneOp.ShiftClips(4000L, -500L, List.of("track-1")));
+                assertThat(starts()).containsEntry("clip-2", 3500L).containsEntry("clip-6", 3000L);
+            }
+
+            @Test
+            @DisplayName("names the clips that end inside the removed stretch or after it")
+            void crossingWhenRemoving() {
+                apply(new SceneOp.RemoveClip("clip-5"));
+                // Removes [7500, 8000) on every track: clip-4 (1000–7000) ended before it, nothing crosses.
+                Change clean = apply(new SceneOp.ShiftClips(8000L, -500L, null));
+                assertThat(clean.log()).singleElement().asString().doesNotContain("still run");
+                // Removes [6500, 7500): clip-4 ends at 7000, inside it.
+                Change crossing = apply(new SceneOp.ShiftClips(7500L, -1000L, null));
+                assertThat(crossing.log()).singleElement().asString().contains("[clip-4]");
+                assertThat(starts()).containsEntry("clip-3", 6500L);
+            }
+
+            @Test
+            @DisplayName("clips of tracks left out neither block nor move")
+            void otherTracksIgnored() {
+                apply(new SceneOp.RemoveClip("clip-1"));
+                // On every track clip-4 (starts at 1000) is inside the removed stretch [500, 4000).
+                assertThat(detailOf(new SceneOp.ShiftClips(4000L, -3500L, null))).contains("start inside the stretch");
+                apply(new SceneOp.ShiftClips(4000L, -3500L, List.of("track-1")));
+                assertThat(starts()).containsEntry("clip-2", 500L).containsEntry("clip-4", 1000L).containsEntry("clip-5", 9000L);
+            }
+
+            @Test
+            @DisplayName("the show gets shorter with it")
+            void durationFollows() {
+                apply(new SceneOp.ShiftClips(9000L, -1000L, List.of("track-2")));
+                assertThat(starts()).containsEntry("clip-5", 8000L);
+                assertThat(doc.durationMs()).isEqualTo(9000);
+            }
+        }
+
+        @Nested
+        @DisplayName("invalid requests")
+        class Invalid {
+
+            @Test
+            @DisplayName("fromMs is required and not negative")
+            void fromMs() {
+                assertThat(detailOf(new SceneOp.ShiftClips(null, 1000L, null))).contains("fromMs is required");
+                assertThat(detailOf(new SceneOp.ShiftClips(-1L, 1000L, null))).contains("must not be negative");
+            }
+
+            @Test
+            @DisplayName("deltaMs is required and not zero")
+            void deltaMs() {
+                assertThat(detailOf(new SceneOp.ShiftClips(0L, null, null))).contains("deltaMs is required");
+                assertThat(detailOf(new SceneOp.ShiftClips(0L, 0L, null))).contains("must not be zero");
+            }
+
+            @Test
+            @DisplayName("an unknown track is reported")
+            void unknownTrack() {
+                assertThat(detailOf(new SceneOp.ShiftClips(0L, 1000L, List.of("track-1", "track-9")))).contains("track not found: track-9");
+            }
+
+            @Test
+            @DisplayName("a refused removal moves nothing, also when it fails in the middle of a batch")
+            void refusedMovesNothing() {
+                Map<String, Long> before = starts();
+                SceneOpException e = failure(new SceneOp.ShiftClips(20_000L, 5000L, null),
+                        new SceneOp.ShiftClips(8000L, -4500L, null));
+                assertThat(e.getParams()).containsEntry("index", 1);
+                assertThat(starts()).isEqualTo(before);
+            }
+        }
+    }
 
     @Nested
     @DisplayName("port roles (portTypes)")

@@ -3,10 +3,12 @@ package com.stocka.backend.modules.timelines.scene;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 
 import com.stocka.backend.modules.timelines.scene.SceneContext.ActionRef;
 import com.stocka.backend.modules.timelines.scene.SceneContext.PieceRef;
@@ -80,6 +82,7 @@ public final class SceneEditor {
             case SceneOp.UpdateClip o -> updateClip(i, o);
             case SceneOp.MoveClip o -> moveClip(i, o);
             case SceneOp.RemoveClip o -> removeClip(i, o);
+            case SceneOp.ShiftClips o -> shiftClips(i, o);
             case SceneOp.SetBoard o -> setBoard(i, o);
             case SceneOp.SetStripOrder o -> setStripOrder(i, o);
             case SceneOp.SetSchedule o -> setSchedule(i, o);
@@ -331,6 +334,82 @@ public final class SceneEditor {
     private void removeClip(int i, SceneOp.RemoveClip op) {
         Clip c = doc.clips().remove(indexOfClip(i, "remove_clip", op.clipId()));
         log.add("clip " + c.id() + " removed");
+    }
+
+    /**
+     * Moves every clip starting at or after {@code fromMs} by {@code deltaMs}, in the tracks given or in
+     * all of them. Adding time always works. Removing it (negative amount: the stretch right before
+     * {@code fromMs} disappears) is refused when it would go before the start of the show, when a clip
+     * that stays starts inside that stretch, or when a clip would land on one of its own track that ended
+     * before it. The editor's {@code utils/shiftClips.ts} follows the same rules.
+     */
+    private void shiftClips(int i, SceneOp.ShiftClips op) {
+        if (op.fromMs() == null || op.fromMs() < 0) {
+            throw new SceneOpException(i, "shift_clips", "fromMs is required and must not be negative");
+        }
+        if (op.deltaMs() == null || op.deltaMs() == 0) {
+            throw new SceneOpException(i, "shift_clips", "deltaMs is required and must not be zero");
+        }
+        long from = op.fromMs();
+        long delta = op.deltaMs();
+        Set<String> scope = null;
+        if (op.trackIds() != null) {
+            scope = new LinkedHashSet<>();
+            for (String trackId : op.trackIds()) {
+                scope.add(doc.tracks().get(indexOfTrack(i, "shift_clips", trackId)).id());
+            }
+        }
+        List<Clip> staying = new ArrayList<>();
+        List<Clip> moving = new ArrayList<>();
+        for (Clip c : doc.clips()) {
+            if (scope != null && !scope.contains(c.trackId())) continue;
+            (c.startMs() >= from ? moving : staying).add(c);
+        }
+        if (delta < 0) {
+            checkTimeCanBeRemoved(i, from, delta, staying, moving);
+        }
+        Set<String> movedIds = new LinkedHashSet<>();
+        moving.forEach(c -> movedIds.add(c.id()));
+        for (int k = 0; k < doc.clips().size(); k++) {
+            Clip c = doc.clips().get(k);
+            if (movedIds.contains(c.id())) {
+                doc.clips().set(k, new Clip(c.id(), c.trackId(), c.pieceTypeActionId(), c.startMs() + delta, c.durationMs(),
+                        c.paramValues(), c.label()));
+            }
+        }
+        long reach = from + Math.min(delta, 0);
+        List<String> crossing = moving.isEmpty() ? List.of()
+                : staying.stream().filter(c -> c.endMs() > reach).map(Clip::id).toList();
+        log.add(moving.size() + " clip(s) starting at or after " + from + "ms moved by " + (delta > 0 ? "+" : "") + delta + "ms"
+                + (crossing.isEmpty() ? "" : "; clip(s) " + crossing + " started before and still run there: they did not "
+                        + "move, so what follows no longer falls on the same moment of theirs"));
+    }
+
+    /** The three reasons a stretch of time cannot be removed, each naming the clips in the way. */
+    private static void checkTimeCanBeRemoved(int i, long from, long delta, List<Clip> staying, List<Clip> moving) {
+        if (from + delta < 0) {
+            throw new SceneOpException(i, "shift_clips", "cannot remove " + -delta + "ms before " + from
+                    + "ms: there are only " + from + "ms before that point");
+        }
+        List<String> inGap = staying.stream().filter(c -> c.startMs() > from + delta).map(Clip::id).toList();
+        if (!inGap.isEmpty()) {
+            throw new SceneOpException(i, "shift_clips", inGap.size() + " clip(s) start inside the stretch being removed ("
+                    + (from + delta) + "–" + from + "ms) and would end up after the clips pulled back; move or remove them "
+                    + "first, or remove less time", inGap);
+        }
+        Set<String> hit = new LinkedHashSet<>();
+        for (Clip m : moving) {
+            for (Clip s : staying) {
+                if (s.trackId().equals(m.trackId()) && s.endMs() <= m.startMs() && s.endMs() > m.startMs() + delta) {
+                    hit.add(s.id());
+                }
+            }
+        }
+        if (!hit.isEmpty()) {
+            throw new SceneOpException(i, "shift_clips", "the clips pulled back would land on top of " + hit.size()
+                    + " clip(s) of their own track that end later than " + (from + delta) + "ms; remove less time or "
+                    + "shorten them first", List.copyOf(hit));
+        }
     }
 
     // ---------- document ----------

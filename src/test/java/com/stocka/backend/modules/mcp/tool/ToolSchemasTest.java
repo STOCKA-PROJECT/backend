@@ -103,7 +103,7 @@ class ToolSchemasTest {
             assertThat(m(props(output).get("org"))).containsEntry("type", List.of("string", "null"));
             Map<String, Object> items = m(ops.get("items"));
             List<Object> variants = l(items.get("oneOf"));
-            assertThat(variants).hasSize(16);
+            assertThat(variants).hasSize(17);
             Map<String, Object> setSchedule = variants.stream().map(ToolSchemasTest::m)
                     .filter(v -> "set_schedule".equals(m(m(v.get("properties")).get("op")).get("const")))
                     .findFirst().orElseThrow();
@@ -115,6 +115,11 @@ class ToolSchemasTest {
                     .findFirst().orElseThrow();
             assertThat(l(addClip.get("required"))).containsExactly("op", "action");
             assertThat(m(addClip.get("properties")).keySet()).contains("itemId", "startMs", "params");
+            Map<String, Object> shiftClips = variants.stream().map(ToolSchemasTest::m)
+                    .filter(v -> "shift_clips".equals(m(m(v.get("properties")).get("op")).get("const")))
+                    .findFirst().orElseThrow();
+            assertThat(l(shiftClips.get("required"))).containsExactly("op", "fromMs", "deltaMs");
+            assertThat(m(shiftClips.get("properties")).keySet()).contains("trackIds");
         }
     }
 }

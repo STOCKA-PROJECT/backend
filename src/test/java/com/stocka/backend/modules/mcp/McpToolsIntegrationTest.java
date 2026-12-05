@@ -83,7 +83,7 @@ class McpToolsIntegrationTest {
                 if (t.path("name").asText().equals("timeline_scene_edit")) edit = t;
             }
             assertThat(edit).isNotNull();
-            assertThat(edit.path("inputSchema").path("properties").path("ops").path("items").path("oneOf").size()).isEqualTo(16);
+            assertThat(edit.path("inputSchema").path("properties").path("ops").path("items").path("oneOf").size()).isEqualTo(17);
             assertThat(edit.path("annotations").path("readOnlyHint").asBoolean()).isFalse();
             assertThat(edit.path("inputSchema").path("required").toString()).contains("org");
 
@@ -224,22 +224,36 @@ class McpToolsIntegrationTest {
             assertThat(badOp.path("error").asText()).isEqualTo("timeline_scenes.op_invalid");
             assertThat(badOp.path("params").path("candidates").toString()).contains("turn_on");
 
+            // Adding time in the middle of the show and taking it out again, through the JSON of the tool.
+            JsonNode pushed = oauth.ok(token, "timeline_scene_edit", "{\"org\":\"acme\",\"timelineId\":" + timelineId
+                    + ",\"expectedVersion\":3,\"ops\":[{\"op\":\"shift_clips\",\"fromMs\":500,\"deltaMs\":2500}]}");
+            assertThat(pushed.path("version").asInt()).isEqualTo(4);
+            assertThat(pushed.path("scene").path("clips").get(0).path("startMs").asLong()).isEqualTo(3500);
+            JsonNode tooMuch = oauth.error(token, "timeline_scene_edit", "{\"org\":\"acme\",\"timelineId\":" + timelineId
+                    + ",\"expectedVersion\":4,\"ops\":[{\"op\":\"shift_clips\",\"fromMs\":3500,\"deltaMs\":-4000}]}");
+            assertThat(tooMuch.path("error").asText()).isEqualTo("timeline_scenes.op_invalid");
+            assertThat(tooMuch.path("params").path("op").asText()).isEqualTo("shift_clips");
+            JsonNode pulled = oauth.ok(token, "timeline_scene_edit", "{\"org\":\"acme\",\"timelineId\":" + timelineId
+                    + ",\"expectedVersion\":4,\"ops\":[{\"op\":\"shift_clips\",\"fromMs\":3500,\"deltaMs\":-2500}]}");
+            assertThat(pulled.path("version").asInt()).isEqualTo(5);
+            assertThat(pulled.path("scene").path("clips").get(0).path("startMs").asLong()).isEqualTo(1000);
+
             JsonNode validation = oauth.ok(token, "timeline_validate", "{\"org\":\"acme\",\"timelineId\":" + timelineId + "}");
             assertThat(validation.path("valid").asBoolean()).isTrue();
             assertThat(validation.path("warnings").asInt()).isGreaterThanOrEqualTo(1);
 
             JsonNode raw = oauth.ok(token, "timeline_scene_get", "{\"org\":\"acme\",\"timelineId\":" + timelineId + ",\"format\":\"raw\"}");
             assertThat(raw.path("document").path("clips").size()).isEqualTo(1);
-            assertThat(raw.path("version").asInt()).isEqualTo(3);
+            assertThat(raw.path("version").asInt()).isEqualTo(5);
 
-            // The editor saves on top (version 3 → 4); the next MCP edit must re-read.
+            // The editor saves on top (version 5 → 6); the next MCP edit must re-read.
             mockMvc.perform(put("/organizations/acme/timelines/" + timelineId + "/scene")
                             .header("Authorization", "Bearer " + spaToken)
                             .contentType(MediaType.APPLICATION_JSON)
-                            .content("{\"schemaVersion\":1,\"version\":3,\"document\":" + raw.path("document").toString() + "}"))
+                            .content("{\"schemaVersion\":1,\"version\":5,\"document\":" + raw.path("document").toString() + "}"))
                     .andExpect(status().isOk());
             JsonNode listed = oauth.ok(token, "timelines_list", "{\"org\":\"acme\"}");
-            assertThat(listed.path("items").get(0).path("version").asInt()).isEqualTo(4);
+            assertThat(listed.path("items").get(0).path("version").asInt()).isEqualTo(6);
             assertThat(listed.path("items").get(0).path("clips").asInt()).isEqualTo(1);
 
             JsonNode detail = oauth.ok(token, "timeline_get", "{\"org\":\"acme\",\"timelineId\":" + timelineId + "}");

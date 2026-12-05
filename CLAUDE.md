@@ -382,7 +382,12 @@ refused by `/mcp`, MCP tokens by the REST API.
   `SceneJsonCodec` keeps unknown editor fields) with optimistic `version`; since 2026-10-23 a show lasts until the
   end of its last clip (`SceneDocument` derives `durationMs`; the stored value only counts without clips; op
   `set_duration` removed); the same engine backs
-  `POST …/scene/ops` for the editor. Adding a tool = one `ToolDefinition` in the domain's `ToolSource` + a test.
+  `POST …/scene/ops` for the editor. `shift_clips {fromMs, deltaMs, trackIds?}` (2026-12-05) adds or removes time in the
+  middle of a show: every clip starting at or after `fromMs` moves by `deltaMs` (all tracks unless `trackIds`); a
+  negative amount removes the stretch right before `fromMs` and is refused when it would go before 0, when a clip that
+  stays starts inside it or when a clip would land on one of its own track that ended before it; clips already running
+  at `fromMs` stay and the log names them. The editor mirrors the rules in `utils/shiftClips.ts` (Shift + dragging a
+  clip's right edge pushes what follows; «Show → Afegeix o treu temps al cursor…»). Adding a tool = one `ToolDefinition` in the domain's `ToolSource` + a test.
 - Show export (`modules/timelines/show`): `ShowPackageBuilder` is a 1:1 Java port of the editor's
   `utils/showPackage.ts` chain (`ExecutionPlan` ← `exportBundle.ts`, `ShowHardware`, `ShowCoerce`, `StripLayout`,
   `AudioAssets`, `ShowValidator` ← `contract/validate.py`); `ShowCanonicalJson` is the canonical form + sha256 of

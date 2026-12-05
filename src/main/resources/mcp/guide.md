@@ -67,6 +67,12 @@ Workflow:
    entry plays its own type), `remove_item`, `add_track` (`itemId`, optional `name` and `port`),
    `rename_track`, `set_track_port`, `remove_track`, `add_clip` (itemId or trackId; action by name or id;
    `startMs` or `after: clipId`; `durationMs`; `params` by name), `update_clip`, `move_clip`, `remove_clip`,
+   `shift_clips` (`fromMs`, `deltaMs`, optional `trackIds`: every clip starting at or after `fromMs` moves by
+   `deltaMs`, in every track unless `trackIds` limits it; positive adds time there, negative removes the stretch
+   right before `fromMs` and is refused when a clip that stays starts inside it or a clip would land on one of
+   its own track. To make an action longer without moving by hand what follows, send in one batch
+   `update_clip {clipId, durationMs}` and `shift_clips {fromMs: <old end of the clip>, deltaMs: <added ms>}`.
+   Clips that started before `fromMs` and still run there, a background audio, do not move: the log names them),
    `set_board`, `set_strip_order`, `set_schedule` (when the start button works:
    `{"rule": "allow"|"block", "windows": [{"days": ["mon", …], "from": "17:00", "to": "21:00"}]}`;
    `allow` = only inside a window, `block` = never inside one; local time of the Pi, `to` may be `24:00` and a

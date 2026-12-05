@@ -1,0 +1,46 @@
+meta {
+  name: Apply Scene Operations
+  type: http
+  seq: 11
+}
+
+post {
+  url: {{baseUrl}}/organizations/{{orgId}}/timelines/{{timelineId}}/scene/ops
+  body: json
+  auth: bearer
+}
+
+headers {
+  Content-Type: application/json
+}
+
+auth:bearer {
+  token: {{JWTtoken}}
+}
+
+body:json {
+  {
+    "expectedVersion": 1,
+    "ops": [
+      { "op": "update_clip", "clipId": "c1", "durationMs": 3500 },
+      { "op": "shift_clips", "fromMs": 2000, "deltaMs": 1500 }
+    ]
+  }
+}
+
+docs {
+  Applies a batch of scene operations atomically (the first invalid one fails the whole batch with
+  400 `timeline_scenes.op_invalid` and `params.index` / `params.op` / `params.detail`). Send the
+  `expectedVersion` you last read; 409 on a stale one.
+
+  The example makes clip `c1` (0–2000 ms) 1.5 s longer and pushes everything that came after it:
+  `shift_clips` moves every clip starting at or after `fromMs` by `deltaMs`, in every track unless
+  `trackIds` limits it. A negative `deltaMs` removes the stretch right before `fromMs` (to remove
+  [a, b) send `fromMs: b`, `deltaMs: a - b`) and is refused when a clip that stays starts inside
+  it, when a clip would land on one of its own track, or when it would go before 0. Clips that
+  started before `fromMs` and are still running there do not move.
+
+  Other operations: `add_layer`, `add_item`, `update_item`, `set_item_ports`, `remove_item`,
+  `add_track`, `rename_track`, `set_track_port`, `remove_track`, `add_clip`, `update_clip`,
+  `move_clip`, `remove_clip`, `set_board`, `set_strip_order`, `set_schedule`.
+}

@@ -71,6 +71,8 @@ Cada autorización y cada revocación quedan registradas en **Actividad de segur
 - 120 llamadas a herramientas por minuto y persona.
 - Las escenas de timeline se editan con operaciones (añadir pieza, añadir clip, mover…) y control de
   versión: si alguien guarda desde el editor a la vez, el asistente recarga y reintenta.
+  También se puede abrir o cerrar un hueco de tiempo en mitad del show (`shift_clips`): todo lo que
+  empieza a partir de un punto se desplaza a la vez, para alargar una acción sin recolocar las demás.
 - Para desarrollo local el backend genera una clave de firma efímera; en producción la clave vive en
   `stocka.env` (`OAUTH_JWK_PRIVATE_KEY`). `MCP_ENABLED=false` apaga el servidor MCP sin tocar nada más.
 - El backend va detrás de Caddy (TLS en el proxy): `server.forward-headers-strategy=framework` hace que
