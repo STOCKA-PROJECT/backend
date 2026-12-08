@@ -30,7 +30,8 @@ import com.stocka.backend.modules.contract.SensorProfile;
  * ({@code int} must be an integral number, {@code number} any number, {@code bool} a boolean,
  * {@code string} a string), bounds respected; relays and sensors carry {@code channel} only
  * together with {@code expander}; a relay or motor on an expander takes the board's polarity (no
- * {@code activeLow}), a sensor on an expander cannot pull down; a motor takes both native outputs or
+ * {@code activeLow}) but may still be {@code defaultOn} (on at rest: the player keeps it on whenever the
+ * show is not driving it), a sensor on an expander cannot pull down; a motor takes both native outputs or
  * the expander with both channels, all distinct. A sensor is {@code digital} (the rules above) or
  * {@code measured}: then it names a {@code model} of {@code profiles.sensor}, takes only the wiring keys
  * of that model, a {@code threshold} inside the range of its quantity and an {@code activeWhen}

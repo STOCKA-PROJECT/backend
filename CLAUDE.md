@@ -159,7 +159,10 @@ or `expander` + `channel` (0–15) naming a `gpio_expander` port (MCP23017: `chi
 delete refused while relays depend on it (`ports.expander_in_use`), and GPIO 2/3 reserved for I2C while an expander
 exists (`ports.i2c_pin_reserved`). Relay actions are `turn_on(time?)`, `turn_off(time?)` (time = clip length) and
 `double_pulse(first_press, gap, second_press)`: closed, open, closed, then open; three required seconds that are not the
-clip length, meant as static values of the piece-type action. Motors are H-bridge outputs: `pinForward` + `pinReverse` or `expander` +
+clip length, meant as static values of the piece-type action. A relay may be **on at rest** (`defaultOn`, 2026-12-08,
+no migration, native or on an expander): the player switches it on when it starts and puts it back on whenever the show
+ends or stops, a test is released and in the safe state; only a `turn_off` clip or cutting the port on the device
+(the cut survives a restart) switches it off. It travels in `hardware.<relay>.defaultOn`, so it is inside the show hash. Motors are H-bridge outputs: `pinForward` + `pinReverse` or `expander` +
 `channelForward` + `channelReverse` (`ports.motor_outputs_invalid`, `params.reason`), required `maxTimeForward` /
 `maxTimeReverse` (hard cuts), optional `limitForward` / `limitReverse` naming `sensor` ports (`ports.sensor_not_found`;
 deleting one in use is `ports.sensor_in_use`, renaming cascades), `lockOnTimeout`, `switchDelayMs`; actions `forward`,

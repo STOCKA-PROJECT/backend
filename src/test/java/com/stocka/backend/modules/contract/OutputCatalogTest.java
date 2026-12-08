@@ -204,7 +204,10 @@ class OutputCatalogTest {
             assertThat(sensor.get("activeLow").defaultValue()).isEqualTo("true");
             assertThat(catalog.configSchema(OutputKind.AUDIO)).isEmpty();
             Map<String, CatalogParam> relay = catalog.configSchema(OutputKind.RELAY);
-            assertThat(relay.keySet()).containsExactly("expander", "channel", "activeLow");
+            assertThat(relay.keySet()).containsExactly("expander", "channel", "activeLow", "defaultOn");
+            assertThat(relay.get("defaultOn").type()).isEqualTo(CatalogType.BOOL);
+            assertThat(relay.get("defaultOn").required()).isFalse();
+            assertThat(relay.get("defaultOn").defaultValue()).isEqualTo("false");
             assertThat(relay.get("expander").ref()).isEqualTo("gpio_expander");
             assertThat(relay.get("expander").required()).isFalse();
             assertThat(relay.get("channel").max()).isEqualByComparingTo(BigDecimal.valueOf(15));

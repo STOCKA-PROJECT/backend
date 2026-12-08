@@ -112,6 +112,31 @@ class ShowValidatorTest {
         }
 
         @Test
+        @DisplayName("defaultOn is valid on native and expander relays")
+        void defaultOnValid() {
+            expander("exp1", 32);
+            port("A", "kind", "relay", "pin", 26, "defaultOn", true);
+            port("B", "kind", "relay", "pin", 24, "activeLow", true, "defaultOn", false);
+            port("C", "kind", "relay", "expander", "exp1", "channel", 4, "defaultOn", true);
+            for (String n : List.of("A", "B", "C")) event(0, n, "turn_off");
+            assertThat(errors()).isEmpty();
+        }
+
+        @Test
+        @DisplayName("defaultOn must be a boolean and only relays carry it")
+        void defaultOnInvalid() {
+            port("A", "kind", "relay", "pin", 26, "defaultOn", "true");
+            port("B", "kind", "relay", "pin", 24, "defaultOn", 1);
+            event(0, "A", "turn_on");
+            event(0, "B", "turn_on");
+            List<ShowIssue> issues = validate();
+            assertThat(errors()).containsOnly("E_CONFIG_INVALID");
+            assertThat(issues.stream().filter(i -> "E_CONFIG_INVALID".equals(i.code())).map(ShowIssue::port).toList())
+                    .containsExactly("A", "B");
+            assertThat(issues.get(0).message()).contains("defaultOn");
+        }
+
+        @Test
         @DisplayName("a native relay may be active-low and still counts its pin")
         void activeLowNative() {
             port("A", "kind", "relay", "pin", 26, "activeLow", true);

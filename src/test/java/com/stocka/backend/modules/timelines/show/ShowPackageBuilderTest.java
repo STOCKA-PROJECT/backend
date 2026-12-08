@@ -218,6 +218,20 @@ class ShowPackageBuilderTest {
         }
 
         @Test
+        @DisplayName("a relay on at rest carries defaultOn into hardware; nothing else changes")
+        void relayDefaultOn() {
+            List<ShowPort> ports = new ArrayList<>(Belen2026Fixture.ports());
+            ports.set(0, Belen2026Fixture.port(1, "Focos", "relay", Belen2026Fixture.RELAY_TYPE, 27, Belen2026Fixture.config("defaultOn", true)));
+            Assembled plain = builder.assemble(ShowBuildInput.of(Belen2026Fixture.document(), Belen2026Fixture.context(), Belen2026Fixture.ports()));
+            Assembled assembled = builder.assemble(ShowBuildInput.of(Belen2026Fixture.document(), Belen2026Fixture.context(), ports));
+            assertThat(assembled.hardware().get("Focos")).containsExactly(Map.entry("kind", "relay"), Map.entry("pin", 27),
+                    Map.entry("defaultOn", true));
+            assertThat(errors(assembled)).isEmpty();
+            assertThat(plain.hardware().get("Focos")).doesNotContainKey("defaultOn");
+            assertThat(assembled.timeline()).isEqualTo(plain.timeline());
+        }
+
+        @Test
         @DisplayName("a port whose pin is null for a pin kind is reported by the validator")
         void pinMissing() {
             List<ShowPort> ports = new ArrayList<>(Belen2026Fixture.ports());

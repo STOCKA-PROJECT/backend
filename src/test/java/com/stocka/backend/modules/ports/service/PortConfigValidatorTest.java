@@ -7,11 +7,15 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Stream;
 
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.http.HttpStatus;
 
 import com.stocka.backend.modules.common.error.ApiException;
@@ -539,6 +543,61 @@ class PortConfigValidatorTest {
             assertThat(sut.takesNoPortPin(OutputKind.SENSOR, vl53("model", "ds18b20"))).isFalse();
             assertThat(sut.takesNoPortPin(OutputKind.SENSOR, Map.of())).isFalse();
             assertThat(sut.takesNoPortPin(OutputKind.RELAY, Map.of("expander", "exp1"))).isTrue();
+        }
+    }
+
+    /** Values a {@code bool} config key must refuse. */
+    static Stream<Object> notBooleans() {
+        return Stream.of("true", "yes", 1, 0, 1.5, List.of(true), Map.of("on", true));
+    }
+
+    @Nested
+    @DisplayName("relay on at rest (defaultOn)")
+    class RelayDefaultOn {
+
+        @Test
+        @DisplayName("accepts defaultOn on a native relay, after activeLow in catalog order")
+        void should_acceptDefaultOn_when_nativeRelay() {
+            Map<String, Object> cfg = new LinkedHashMap<>();
+            cfg.put("defaultOn", true);
+            cfg.put("activeLow", true);
+            assertThat(sut.normalize(OutputKind.RELAY, cfg))
+                    .containsExactly(Map.entry("activeLow", true), Map.entry("defaultOn", true));
+        }
+
+        @Test
+        @DisplayName("accepts defaultOn on an expander relay, unlike activeLow")
+        void should_acceptDefaultOn_when_expanderRelay() {
+            assertThat(sut.normalize(OutputKind.RELAY, Map.of("expander", "exp1", "channel", 3, "defaultOn", true)))
+                    .containsExactly(Map.entry("expander", "exp1"), Map.entry("channel", 3), Map.entry("defaultOn", true));
+        }
+
+        @Test
+        @DisplayName("keeps an explicit false and leaves the key out when absent or null")
+        void should_keepFalseAndOmitAbsent() {
+            assertThat(sut.normalize(OutputKind.RELAY, Map.of("defaultOn", false))).containsExactly(Map.entry("defaultOn", false));
+            assertThat(sut.normalize(OutputKind.RELAY, Map.of())).doesNotContainKey("defaultOn");
+            Map<String, Object> withNull = new LinkedHashMap<>();
+            withNull.put("defaultOn", null);
+            assertThat(sut.normalize(OutputKind.RELAY, withNull)).isEmpty();
+        }
+
+        @ParameterizedTest(name = "defaultOn = {0}")
+        @MethodSource("com.stocka.backend.modules.ports.service.PortConfigValidatorTest#notBooleans")
+        @DisplayName("rejects a defaultOn that is not a boolean")
+        void should_rejectDefaultOn_when_notBoolean(Object value) {
+            assertCode(() -> sut.normalize(OutputKind.RELAY, Map.of("defaultOn", value)), ErrorCodes.PORTS_CONFIG_TYPE_MISMATCH);
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @EnumSource(value = OutputKind.class, names = "RELAY", mode = EnumSource.Mode.EXCLUDE)
+        @DisplayName("is a relay-only key: every other kind rejects it as unknown")
+        void should_rejectDefaultOn_when_notRelay(OutputKind kind) {
+            assertThatThrownBy(() -> sut.normalize(kind, Map.of("defaultOn", true)))
+                    .isInstanceOfSatisfying(ApiException.class, ex -> {
+                        assertThat(ex.getCode()).isEqualTo(ErrorCodes.PORTS_CONFIG_UNKNOWN_KEY);
+                        assertThat(ex.getParams()).containsEntry("key", "defaultOn");
+                    });
         }
     }
 

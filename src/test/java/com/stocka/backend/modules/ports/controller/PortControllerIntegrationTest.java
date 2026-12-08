@@ -313,6 +313,36 @@ class PortControllerIntegrationTest {
     }
 
     @Test
+    @DisplayName("a relay may be on at rest: defaultOn is stored, listed, patched and typed")
+    void relay_defaultOn() throws Exception {
+        MvcResult created = postPort(adminToken, acmeSlug, Map.of("name", "Sortida general 1", "kind", "relay",
+                        "pieceTypeId", acmePieceTypeId, "pin", 26, "config", Map.of("defaultOn", true)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.pin").value(26))
+                .andExpect(jsonPath("$.config.defaultOn").value(true))
+                .andReturn();
+        Integer portId = (Integer) om.readValue(created.getResponse().getContentAsString(), Map.class).get("id");
+
+        mockMvc.perform(get(portsPath(acmeSlug)).header("Authorization", "Bearer " + adminToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[?(@.name == 'Sortida general 1')].config.defaultOn").value(true));
+
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch(portsPath(acmeSlug) + "/" + portId)
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(om.writeValueAsString(Map.of("config", Map.of("defaultOn", false)))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.config.defaultOn").value(false));
+
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch(portsPath(acmeSlug) + "/" + portId)
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(om.writeValueAsString(Map.of("config", Map.of("defaultOn", "yes")))))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("ports.config_type_mismatch"));
+    }
+
+    @Test
     @DisplayName("an expander is infrastructure; relays hang from it by channel and the I2C pins get reserved (contract v3)")
     void expander_flow() throws Exception {
         postPort(adminToken, acmeSlug, Map.of("name", "exp1", "kind", "gpio_expander",
