@@ -1,6 +1,7 @@
 package com.stocka.backend.modules.devices.config;
 
 import java.time.Duration;
+import java.time.ZoneId;
 
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
@@ -11,7 +12,8 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
  * {@code online}. {@link #heartbeatBaseUrl} is the public base URL of this backend used to build the
  * {@code heartbeatUrl} shown next to a new token; when blank the URL is derived from the current
  * request (scheme, host and port after {@code X-Forwarded-*} processing). {@link #getLogs()} holds the
- * settings of the players' log kept in Stocka ({@code stocka.devices.logs.*}).
+ * settings of the players' log kept in Stocka ({@code stocka.devices.logs.*}) and {@link #getUsage()}
+ * those of the usage statistics ({@code stocka.devices.usage.*}).
  */
 @ConfigurationProperties(prefix = "stocka.devices")
 public class DevicesProperties {
@@ -21,6 +23,7 @@ public class DevicesProperties {
     private Duration onlineWindow = Duration.ofMinutes(5);
     private String heartbeatBaseUrl = "";
     private final Logs logs = new Logs();
+    private final Usage usage = new Usage();
 
     public Duration getOnlineWindow() {
         return onlineWindow;
@@ -43,6 +46,66 @@ public class DevicesProperties {
 
     public Logs getLogs() {
         return logs;
+    }
+
+    public Usage getUsage() {
+        return usage;
+    }
+
+    /**
+     * The usage statistics of the players (presses of the push button, shows): the time zone the
+     * days and hours are counted in when a request names none ({@link #zone}), how many days one
+     * request may span ({@link #maxPeriodDays}), how many events one Excel report may list
+     * ({@link #maxReportEvents}) and how many seconds without a press end a visit when a request
+     * names none ({@link #visitGapSeconds}).
+     */
+    public static class Usage {
+        private ZoneId zone = ZoneId.of("Europe/Madrid");
+        private int maxPeriodDays = 400;
+        private int maxReportEvents = 200_000;
+        private int visitGapSeconds = 20;
+
+        public ZoneId getZone() {
+            return zone;
+        }
+
+        public void setZone(ZoneId zone) {
+            if (zone == null) {
+                throw new IllegalArgumentException("stocka.devices.usage.zone is required");
+            }
+            this.zone = zone;
+        }
+
+        public int getMaxPeriodDays() {
+            return maxPeriodDays;
+        }
+
+        public void setMaxPeriodDays(int maxPeriodDays) {
+            this.maxPeriodDays = positive("max-period-days", maxPeriodDays);
+        }
+
+        public int getMaxReportEvents() {
+            return maxReportEvents;
+        }
+
+        public void setMaxReportEvents(int maxReportEvents) {
+            this.maxReportEvents = positive("max-report-events", maxReportEvents);
+        }
+
+        public int getVisitGapSeconds() {
+            return visitGapSeconds;
+        }
+
+        public void setVisitGapSeconds(int visitGapSeconds) {
+            this.visitGapSeconds = positive("visit-gap-seconds", visitGapSeconds);
+        }
+
+        private static int positive(String name, int value) {
+            if (value <= 0) {
+                throw new IllegalArgumentException("stocka.devices.usage." + name + " must be positive");
+            }
+            return value;
+        }
     }
 
     /**

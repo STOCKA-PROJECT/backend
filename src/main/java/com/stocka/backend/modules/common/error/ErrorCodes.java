@@ -151,6 +151,10 @@ public final class ErrorCodes {
     public static final String DEVICES_LOG_TOO_LARGE = "devices.log_too_large";
     public static final String DEVICES_LOG_NOT_FOUND = "devices.log_not_found";
     public static final String DEVICES_LOG_RANGE_INVALID = "devices.log_range_invalid";
+    public static final String DEVICES_USAGE_RANGE_INVALID = "devices.usage_range_invalid";
+    public static final String DEVICES_USAGE_ZONE_INVALID = "devices.usage_zone_invalid";
+    public static final String DEVICES_USAGE_GAP_INVALID = "devices.usage_gap_invalid";
+    public static final String DEVICES_USAGE_TOO_LARGE = "devices.usage_too_large";
 
     // ---- contacts --------------------------------------------------------
     public static final String CONTACTS_NOT_FOUND = "contacts.not_found";

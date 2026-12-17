@@ -58,12 +58,13 @@ public interface DeviceLogChunkRepository extends JpaRepository<DeviceLogChunk, 
     List<DeviceLogChunk> findInPeriod(Integer deviceRowId, LocalDate from, LocalDate to);
 
     /**
-     * Pieces older than the retention, for the cleanup.
+     * Pieces older than the retention, for the cleanup, leaving out the files that are kept forever.
      *
-     * @param before first day that is kept
+     * @param before      first day that is kept
+     * @param keptPattern {@code LIKE} pattern of the file names to leave out
      * @return pieces of earlier days
      */
-    List<DeviceLogChunk> findByLogDayBefore(LocalDate before);
+    List<DeviceLogChunk> findByLogDayBeforeAndFileNameNotLike(LocalDate before, String keptPattern);
 
     /** One file of a device as {@link #summaries(Integer)} lists it. */
     interface FileSummary {

@@ -51,7 +51,8 @@ import com.stocka.backend.modules.storage.R2Service;
  * by the belén app: {@link #cursor} says how far each file is stored and {@link #append} adds the
  * next piece. Appending is idempotent: what is already stored is trimmed, a piece that would leave
  * a gap is refused with the offset to resume from. Pieces are stored gzipped in R2; the
- * {@code device_log_chunks} rows only index them.
+ * {@code device_log_chunks} rows only index them. The lines of a usage file ({@code usage-*.log})
+ * are also stored as events by {@link DeviceUsageIngestor}.
  *
  * <p>Two uploads for the same player (the player and an app at once) are serialized by locking the
  * device row, so pieces never overlap. The lock is held while the piece goes to R2 (at most 2 MiB,
@@ -75,19 +76,21 @@ public class DeviceLogService {
     private final DeviceRepository deviceRepository;
     private final R2Service r2;
     private final DevicesProperties.Logs settings;
+    private final DeviceUsageIngestor usageIngestor;
     private final Clock clock;
 
     @Autowired
     public DeviceLogService(DeviceLogChunkRepository chunkRepository, DeviceRepository deviceRepository, R2Service r2,
-                            DevicesProperties properties) {
-        this(chunkRepository, deviceRepository, r2, properties, Clock.systemDefaultZone());
+                            DevicesProperties properties, DeviceUsageIngestor usageIngestor) {
+        this(chunkRepository, deviceRepository, r2, properties, usageIngestor, Clock.systemDefaultZone());
     }
 
     DeviceLogService(DeviceLogChunkRepository chunkRepository, DeviceRepository deviceRepository, R2Service r2,
-                     DevicesProperties properties, Clock clock) {
+                     DevicesProperties properties, DeviceUsageIngestor usageIngestor, Clock clock) {
         this.chunkRepository = chunkRepository;
         this.deviceRepository = deviceRepository;
         this.r2 = r2;
+        this.usageIngestor = usageIngestor;
         this.settings = properties.getLogs();
         this.clock = clock;
     }
@@ -184,6 +187,9 @@ public class DeviceLogService {
             deleteQuietly(key);
             throw new ApiException(HttpStatus.CONFLICT, ErrorCodes.DEVICES_LOG_OFFSET_MISMATCH, Map.of("expected", end), ex);
         }
+        if (DeviceUsageIngestor.isUsageFile(fileName)) {
+            usageIngestor.ingest(locked.getId(), text);
+        }
         return new AppendResult(fileName, to, piece.length);
     }
 
@@ -204,14 +210,18 @@ public class DeviceLogService {
     }
 
     /**
-     * The files of a device kept in Stocka, newest day first.
+     * The log files of a device kept in Stocka, newest day first. The usage files
+     * ({@code usage-*.log}) are not listed: they are data for the statistics
+     * ({@link DeviceUsageService}), not a log to read.
      *
      * @param device the player
      * @return one summary per file
      */
     @Transactional(readOnly = true)
     public List<FileSummary> files(Device device) {
-        return chunkRepository.summaries(device.getId());
+        return chunkRepository.summaries(device.getId()).stream()
+                .filter(file -> !DeviceUsageIngestor.isUsageFile(file.getFileName()))
+                .toList();
     }
 
     /**
@@ -307,14 +317,16 @@ public class DeviceLogService {
     }
 
     /**
-     * Deletes every piece older than the retention, with its object in R2. Runs every night.
+     * Deletes every piece older than the retention, with its object in R2. Runs every night. The
+     * usage files are kept: they are a few KB a day, and keeping them means the cursor of a player
+     * never forgets a file whose events are already stored.
      *
      * @return how many pieces were deleted
      */
     @Scheduled(cron = "${stocka.devices.logs.cleanup-cron:0 40 4 * * *}")
     @Transactional
     public int purgeExpired() {
-        List<DeviceLogChunk> expired = chunkRepository.findByLogDayBefore(oldestKeptDay());
+        List<DeviceLogChunk> expired = chunkRepository.findByLogDayBeforeAndFileNameNotLike(oldestKeptDay(), DeviceUsageIngestor.FILE_PREFIX + "%");
         if (expired.isEmpty()) {
             return 0;
         }

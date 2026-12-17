@@ -1,0 +1,29 @@
+meta {
+  name: Export Device Usage (Excel with charts)
+  type: http
+  seq: 13
+}
+
+get {
+  url: {{baseUrl}}/organizations/{{orgId}}/devices/{{stockaDeviceId}}/usage/export?from=2026-12-01&to=2026-12-31
+  body: none
+  auth: bearer
+}
+
+params:query {
+  from: 2026-12-01
+  to: 2026-12-31
+  ~zone: Europe/Madrid
+  ~visitGap: 20
+}
+
+auth:bearer {
+  token: {{JWTtoken}}
+}
+
+docs {
+  Informe Excel (`.xlsx`) generat a partir de la plantilla `reports/device-usage.xlsx`: fulls «Resum» (totals i
+  gràfiques), «Per dia», «Per hora», «Setmana», «Distribucions», «Moment del show» i «Registre» (una fila per
+  esdeveniment). Mateixos paràmetres i errors que `GET …/usage`, i a més
+  422 `devices.usage_too_large` si el període té més de `stocka.devices.usage.max-report-events` (200000) esdeveniments.
+}

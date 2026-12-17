@@ -1,0 +1,33 @@
+meta {
+  name: Get Device Usage (push button statistics)
+  type: http
+  seq: 12
+}
+
+get {
+  url: {{baseUrl}}/organizations/{{orgId}}/devices/{{stockaDeviceId}}/usage?from=2026-12-01&to=2026-12-31
+  body: none
+  auth: bearer
+}
+
+params:query {
+  from: 2026-12-01
+  to: 2026-12-31
+  ~zone: Europe/Madrid
+  ~visitGap: 20
+}
+
+auth:bearer {
+  token: {{JWTtoken}}
+}
+
+docs {
+  Estadístiques d'ús del polsador d'un reproductor en un període (dies inclosos; per defecte els darrers 30 dies):
+  totals (pulsacions, shows, pulsacions amb el show en marxa, visites estimades), per dia, per hora, mapa dia × hora,
+  durada de la pulsació, resultats, finals de show i moment del show en què es torna a prémer.
+  `zone` és la zona horària dels dies i les hores (`stocka.devices.usage.zone`, Europe/Madrid) i `visitGap` els segons
+  sense prémer que separen dues visites (20, màxim 3600).
+  400 `devices.usage_range_invalid` (dates mal escrites, `to` abans de `from` o més de
+  `stocka.devices.usage.max-period-days`, 400), `devices.usage_zone_invalid`, `devices.usage_gap_invalid`;
+  404 `devices.not_found`.
+}

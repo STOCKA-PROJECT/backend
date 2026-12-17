@@ -51,7 +51,9 @@ confianza (por ejemplo `claude.ai`) aparecen como *verificadas*.
   abre tal cual en el editor de timelines, y viceversa.
 - Exportar el show de una timeline (`timeline_show_export`): el mismo paquete `stocka-show` que
   genera el editor, con su `meta.hash`; si la escena tiene errores los lista para corregirlos.
-- En organizaciones con hardware: puertos y acciones de tipo.
+- En organizaciones con hardware: puertos y acciones de tipo, y los reproductores registrados con las
+  estadísticas de uso de su pulsador (`devices_list`, `device_usage_stats`): cuánto se pulsa, a qué
+  horas, cuántos shows arrancan y en qué momento del show se vuelve a pulsar.
 
 Pídele al asistente que empiece por la herramienta `me` y lea la guía (`stocka://guide`): así conoce
 tus organizaciones y las reglas de uso.

@@ -2,7 +2,7 @@
 
 Generated from the registered definitions by `McpToolCatalogTest` (`./mvnw test -Dtest=McpToolCatalogTest -Dstocka.docs.write=true`). Every tool takes the organization slug as `org` unless stated otherwise; scopes are checked before the organization role.
 
-## Tools (61)
+## Tools (63)
 
 | Tool | Scope | Hints | Description |
 |---|---|---|---|
@@ -15,6 +15,8 @@ Generated from the registered definitions by `McpToolCatalogTest` (`./mvnw test 
 | `contact_delete` | `delete` | destructive idempotent | Deletes a contact that owns no pieces. Needs OWNER or MANAGER and the delete scope. |
 | `contact_link` | `inventory:write` | idempotent | Links a contact to a Stocka user, optionally moving the contact's pieces to that user. Needs OWNER or MANAGER. |
 | `contact_unlink` | `inventory:write` | idempotent | Removes the link between a contact and a user. Needs OWNER or MANAGER. |
+| `devices_list` | `read` | read-only idempotent | Players (Raspberry Pi) registered in the organization: name, whether they are online, the show they are running and their last alerts. The PIN is never included. |
+| `device_usage_stats` | `read` | read-only idempotent | What the public did with the push button of a player over a period: presses, shows started, presses while the show was running and at which moment of the show, how long the button was held, estimated visits (a push button cannot tell people apart: presses closer than visitGapSeconds are one visit), and the breakdown per day, per hour and per weekday. Events whose time is not reliable count in the totals but not in the per-hour figures. |
 | `catalog_get` | `read` | read-only idempotent | The output catalog: hardware kinds, their configuration fields, actions with parameters (types, ranges, enums, which one is the duration) and the Raspberry Pi board limits. Also available as the stocka://catalog resource. |
 | `ports_list` | `read` | read-only idempotent | GPIO ports of the organization (kind, pin, configuration, bound piece type). |
 | `port_create` | `hardware:write` |  | Creates a port validated against the catalog and the board (pins, DMA, strip ranges). Needs OWNER or MANAGER of a hardware-enabled organization. |
@@ -149,6 +151,23 @@ Generated from the registered definitions by `McpToolCatalogTest` (`./mvnw test 
 |---|---|---|---|
 | `org` | string | yes | Organization slug |
 | `contactId` | integer | yes | Contact id |
+
+#### `devices_list`
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `org` | string | yes | Organization slug |
+
+#### `device_usage_stats`
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `org` | string | yes | Organization slug |
+| `deviceId` | integer | yes | Device id, from devices_list |
+| `from` | string | no | First day of the period, YYYY-MM-DD (default: 30 days ending at to) |
+| `to` | string | no | Last day of the period, included, YYYY-MM-DD (default: today) |
+| `zone` | string | no | IANA time zone the days and hours are counted in (default: Europe/Madrid) |
+| `visitGapSeconds` | integer | no | Seconds without a press after which the next press counts as a new visit (default 20, at most 3600) |
 
 #### `catalog_get`
 
